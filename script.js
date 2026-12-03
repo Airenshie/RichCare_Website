@@ -10,12 +10,18 @@ function getData(key) {
     }
 }
 
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;",
+        '"': "&quot;", "'": "&#39;"
+    })[char]);
+}
+
 let patients = getData(QUEUE_KEY);
 
 if (patients.length === 0) {
     const oldPatients = getData("richcareQueueList");
-
-    if (oldPatients.length > 0) {
+    if (oldPatients.length) {
         patients = oldPatients.map(p => ({
             queueNumber: p.queueNumber || p.number,
             number: p.number || p.queueNumber,
@@ -27,128 +33,101 @@ if (patients.length === 0) {
             reason: p.reason || "",
             status: p.status || "Waiting"
         }));
-
         localStorage.setItem(QUEUE_KEY, JSON.stringify(patients));
     }
 }
 
-function savePatients(data) {
-    localStorage.setItem(QUEUE_KEY, JSON.stringify(data));
-}
-
-function getNextCounter() {
-    let saved = Number(localStorage.getItem(COUNTER_KEY)) || 0;
-
+function nextCounter() {
+    let count = Number(localStorage.getItem(COUNTER_KEY)) || 0;
     patients.forEach(p => {
-        const number = Number(
-            String(p.queueNumber || p.number || "").replace("RC-", "")
-        );
-
-        if (number > saved) saved = number;
+        const n = Number(String(p.queueNumber || p.number || "").replace("RC-", ""));
+        if (n > count) count = n;
     });
-
-    return saved;
+    return count;
 }
 
-let queueCounter = getNextCounter();
+let queueCounter = nextCounter();
 
 const queueForm = document.getElementById("queueForm");
 
 if (queueForm) {
-    queueForm.addEventListener("submit", function(event) {
-        event.preventDefault();
+    queueForm.addEventListener("submit", function(e) {
+        e.preventDefault();
 
-        const fullName = document.getElementById("fullName").value.trim();
+        const name = document.getElementById("fullName").value.trim();
         const schoolId = document.getElementById("schoolId").value.trim();
-        const patientType = document.getElementById("patientType").value;
+        const type = document.getElementById("patientType").value;
+        const contact = document.getElementById("contact").value.trim();
         const service = document.getElementById("service").value;
         const reason = document.getElementById("reason").value.trim();
 
-        const contactInput = document.getElementById("contact");
-        const contact = contactInput ? contactInput.value.trim() : "";
-
-        if (!fullName || !schoolId || !patientType || !service) {
+        if (!name || !schoolId || !type || !service) {
             alert("Please complete all required fields.");
             return;
         }
 
         queueCounter++;
-
         const queueNumber = "RC-" + String(queueCounter).padStart(3, "0");
 
         const patient = {
             queueNumber,
             number: queueNumber,
-            name: fullName,
+            name,
             schoolId,
             contact,
-            type: patientType,
+            type,
             service,
             reason,
             status: "Waiting"
         };
 
         patients.push(patient);
-        savePatients(patients);
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(patients));
         localStorage.setItem(COUNTER_KEY, queueCounter);
 
         document.getElementById("ticketNumber").textContent = queueNumber;
-        document.getElementById("ticketName").textContent = fullName;
+        document.getElementById("ticketName").textContent = name;
         document.getElementById("ticketService").textContent = service;
-        document.getElementById("ticketType").textContent = patientType;
+        document.getElementById("ticketType").textContent = type;
         document.getElementById("ticketStatus").textContent = "Waiting";
 
-        const ticketResult = document.getElementById("ticketResult");
-        ticketResult.classList.remove("hidden");
-        ticketResult.style.display = "block";
-
-        ticketResult.scrollIntoView({
-            behavior: "smooth",
-            block: "center"
-        });
+        const ticket = document.getElementById("ticketResult");
+        ticket.classList.remove("hidden");
+        ticket.style.display = "block";
+        ticket.scrollIntoView({ behavior: "smooth", block: "center" });
 
         queueForm.reset();
     });
 }
 
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[char]);
-}
-
 function checkStatus() {
-    const searchNumber = document.getElementById("searchTicket").value.trim().toUpperCase();
-    const statusResult = document.getElementById("statusResult");
+    const search = document.getElementById("searchTicket").value.trim().toUpperCase();
+    const output = document.getElementById("statusResult");
 
-    if (!searchNumber) {
-        statusResult.textContent = "Please enter your queue number.";
+    if (!search) {
+        output.textContent = "Please enter your queue number.";
         return;
     }
 
     const currentPatients = getData(QUEUE_KEY);
-
     const patient = currentPatients.find(p =>
-        (p.queueNumber || p.number) === searchNumber
+        (p.queueNumber || p.number) === search
     );
 
-    if (patient) {
-        statusResult.innerHTML = `
-            <div class="ticket">
-                <h3>Queue Information</h3>
-                <h1>${escapeHTML(patient.queueNumber || patient.number)}</h1>
-                <p>Patient: <strong>${escapeHTML(patient.name)}</strong></p>
-                <p>Service: <strong>${escapeHTML(patient.service)}</strong></p>
-                <p>Status: <strong>${escapeHTML(patient.status)}</strong></p>
-            </div>
-        `;
-    } else {
-        statusResult.textContent = "Queue number not found.";
+    if (!patient) {
+        output.textContent = "Queue number not found.";
+        return;
     }
+
+    output.innerHTML = `
+        <div class="ticket">
+            <h3>Queue Information</h3>
+            <h1>${escapeHTML(patient.queueNumber || patient.number)}</h1>
+            <p>Patient: <strong>${escapeHTML(patient.name)}</strong></p>
+            <p>Service: <strong>${escapeHTML(patient.service)}</strong></p>
+            <p>Status: <strong>${escapeHTML(patient.status)}</strong></p>
+        </div>
+    `;
 }
 
 function printTicket() {
@@ -156,38 +135,27 @@ function printTicket() {
 }
 
 function toggleMenu() {
-    const navMenu = document.getElementById("navMenu");
-    if (navMenu) navMenu.classList.toggle("show");
+    document.getElementById("navMenu")?.classList.toggle("show");
 }
 
 const appointmentForm = document.getElementById("appointmentForm");
 
 if (appointmentForm) {
-    appointmentForm.addEventListener("submit", function(event) {
-        event.preventDefault();
-
-        const name = document.getElementById("appointmentName").value.trim();
-        const schoolId = document.getElementById("appointmentId").value.trim();
-        const date = document.getElementById("appointmentDate").value;
-        const time = document.getElementById("appointmentTime").value;
-        const reason = document.getElementById("appointmentReason").value.trim();
-
-        const contactInput = document.getElementById("appointmentContact");
-        const contact = contactInput ? contactInput.value.trim() : "";
+    appointmentForm.addEventListener("submit", function(e) {
+        e.preventDefault();
 
         const appointment = {
-            name,
-            schoolId,
-            contact,
-            date,
-            time,
-            reason,
+            name: document.getElementById("appointmentName").value.trim(),
+            schoolId: document.getElementById("appointmentId").value.trim(),
+            contact: document.getElementById("appointmentContact").value.trim(),
+            date: document.getElementById("appointmentDate").value,
+            time: document.getElementById("appointmentTime").value,
+            reason: document.getElementById("appointmentReason").value.trim(),
             status: "Pending"
         };
 
         const appointments = getData(APPOINTMENT_KEY);
         appointments.push(appointment);
-
         localStorage.setItem(APPOINTMENT_KEY, JSON.stringify(appointments));
 
         document.getElementById("appointmentMessage").textContent =
@@ -196,12 +164,8 @@ if (appointmentForm) {
         const result = document.getElementById("appointmentResult");
         result.classList.remove("hidden");
         result.style.display = "block";
-
-        result.scrollIntoView({
-            behavior: "smooth",
-            block: "center"
-        });
+        result.scrollIntoView({ behavior: "smooth", block: "center" });
 
         appointmentForm.reset();
     });
-                                     }
+                             }
