@@ -1,3 +1,6 @@
+const QUEUE_KEY = "richcareQueues";
+const APPOINTMENT_KEY = "richcareAppointments";
+
 const queueForm = document.getElementById("queueForm");
 const ticketResult = document.getElementById("ticketResult");
 
