@@ -1,149 +1,116 @@
-const QUEUE_KEY = "richcareQueues";
-const APPOINTMENT_KEY = "richcareAppointments";
-
-function getData(key) {
-    return JSON.parse(localStorage.getItem(key)) || [];
-}
-
-function saveData(key, data) {
-    localStorage.setItem(key, JSON.stringify(data));
-}
-
-function toggleMenu() {
-    document.getElementById("navMenu").classList.toggle("active");
-}
-
-const appointmentDate = document.getElementById("appointmentDate");
-
-if (appointmentDate) {
-    appointmentDate.min = new Date().toLocaleDateString("en-CA");
-}
-
 const queueForm = document.getElementById("queueForm");
+const ticketResult = document.getElementById("ticketResult");
 
-if (queueForm) {
-    queueForm.addEventListener("submit", function(e) {
-        e.preventDefault();
+let queueCounter = Number(localStorage.getItem("richcareQueueCounter")) || 0;
+let queueList = JSON.parse(localStorage.getItem("richcareQueueList")) || [];
 
-        const queues = getData(QUEUE_KEY);
+queueForm.addEventListener("submit", function(event) {
+    event.preventDefault();
 
-        const nextNumber = queues.length + 1;
-        const queueNumber = "RC-" + String(nextNumber).padStart(3, "0");
+    const fullName = document.getElementById("fullName").value.trim();
+    const schoolId = document.getElementById("schoolId").value.trim();
+    const patientType = document.getElementById("patientType").value;
+    const service = document.getElementById("service").value;
 
-        const patient = {
-            id: Date.now().toString(),
-            queueNumber: queueNumber,
-            name: document.getElementById("fullName").value.trim(),
-            schoolId: document.getElementById("schoolId").value.trim(),
-            type: document.getElementById("patientType").value,
-            contact: document.getElementById("contact").value.trim(),
-            service: document.getElementById("service").value,
-            reason: document.getElementById("reason").value.trim(),
-            status: "Waiting",
-            date: new Date().toLocaleDateString()
-        };
+    if (!fullName || !schoolId || !patientType || !service) {
+        alert("Please complete all required fields.");
+        return;
+    }
 
-        queues.push(patient);
-        saveData(QUEUE_KEY, queues);
+    queueCounter++;
 
-        document.getElementById("ticketNumber").textContent = queueNumber;
-        document.getElementById("ticketName").textContent = patient.name;
-        document.getElementById("ticketService").textContent = patient.service;
-        document.getElementById("ticketType").textContent = patient.type;
-        document.getElementById("ticketStatus").textContent = "Waiting";
+    const queueNumber = "RC-" + String(queueCounter).padStart(3, "0");
 
-        document.getElementById("ticketResult").classList.remove("hidden");
+    const patient = {
+        number: queueNumber,
+        name: fullName,
+        schoolId: schoolId,
+        type: patientType,
+        service: service,
+        status: "Waiting"
+    };
 
-        queueForm.reset();
+    queueList.push(patient);
 
-        document.getElementById("ticketResult").scrollIntoView({
-            behavior: "smooth"
-        });
+    localStorage.setItem("richcareQueueCounter", queueCounter);
+    localStorage.setItem("richcareQueueList", JSON.stringify(queueList));
+
+    document.getElementById("ticketNumber").textContent = queueNumber;
+    document.getElementById("ticketName").textContent = fullName;
+    document.getElementById("ticketService").textContent = service;
+    document.getElementById("ticketType").textContent = patientType;
+    document.getElementById("ticketStatus").textContent = "Waiting";
+
+    ticketResult.classList.remove("hidden");
+    ticketResult.style.display = "block";
+
+    ticketResult.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
     });
-}
 
-const appointmentForm = document.getElementById("appointmentForm");
-
-if (appointmentForm) {
-    appointmentForm.addEventListener("submit", function(e) {
-        e.preventDefault();
-
-        const appointments = getData(APPOINTMENT_KEY);
-
-        const date = document.getElementById("appointmentDate").value;
-        const time = document.getElementById("appointmentTime").value;
-
-        if (date < new Date().toLocaleDateString("en-CA")) {
-            alert("Please choose a valid appointment date.");
-            return;
-        }
-
-        const appointment = {
-            id: Date.now().toString(),
-            name: document.getElementById("appointmentName").value.trim(),
-            schoolId: document.getElementById("appointmentId").value.trim(),
-            contact: document.getElementById("appointmentContact").value.trim(),
-            date: date,
-            time: time,
-            reason: document.getElementById("appointmentReason").value.trim(),
-            status: "Pending"
-        };
-
-        appointments.push(appointment);
-        saveData(APPOINTMENT_KEY, appointments);
-
-        document.getElementById("appointmentMessage").textContent =
-            "Your appointment request for " + date + " at " + time +
-            " has been submitted. Please wait for clinic staff confirmation.";
-
-        document.getElementById("appointmentResult").classList.remove("hidden");
-
-        appointmentForm.reset();
-
-        document.getElementById("appointmentResult").scrollIntoView({
-            behavior: "smooth"
-        });
-    });
-}
+    queueForm.reset();
+});
 
 function checkStatus() {
-    const number = document.getElementById("searchTicket").value.trim().toUpperCase();
-    const result = document.getElementById("statusResult");
+    const searchNumber = document.getElementById("searchTicket").value.trim().toUpperCase();
+    const statusResult = document.getElementById("statusResult");
 
-    if (!number) {
-        result.innerHTML = "<p>Please enter your queue number.</p>";
+    if (!searchNumber) {
+        statusResult.textContent = "Please enter your queue number.";
         return;
     }
 
-    const queues = getData(QUEUE_KEY);
-    const patient = queues.find(q => q.queueNumber === number);
+    const patient = queueList.find(item => item.number === searchNumber);
 
-    if (!patient) {
-        result.innerHTML = "<p>Queue number not found. Please check again.</p>";
-        return;
+    if (patient) {
+        statusResult.innerHTML = `
+            <div class="ticket">
+                <h3>Queue Information</h3>
+                <h1>${patient.number}</h1>
+                <p>Patient: <strong>${patient.name}</strong></p>
+                <p>Service: <strong>${patient.service}</strong></p>
+                <p>Status: <strong>${patient.status}</strong></p>
+            </div>
+        `;
+    } else {
+        statusResult.textContent = "Queue number not found.";
     }
-
-    result.innerHTML = `
-        <div class="ticket">
-            <h3>Queue Information</h3>
-            <h2>${patient.queueNumber}</h2>
-            <p>Patient: <strong>${escapeHTML(patient.name)}</strong></p>
-            <p>Service: <strong>${escapeHTML(patient.service)}</strong></p>
-            <p>Status: <strong>${escapeHTML(patient.status)}</strong></p>
-        </div>
-    `;
 }
 
 function printTicket() {
     window.print();
 }
 
-function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[char]);
+function toggleMenu() {
+    document.getElementById("navMenu").classList.toggle("show");
 }
+
+const appointmentForm = document.getElementById("appointmentForm");
+
+appointmentForm.addEventListener("submit", function(event) {
+    event.preventDefault();
+
+    const name = document.getElementById("appointmentName").value;
+    const date = document.getElementById("appointmentDate").value;
+    const time = document.getElementById("appointmentTime").value;
+    const reason = document.getElementById("appointmentReason").value;
+
+    document.getElementById("appointmentMessage").textContent =
+        "Name: " + name +
+        " | Date: " + date +
+        " | Time: " + time +
+        " | Purpose: " + reason;
+
+    const result = document.getElementById("appointmentResult");
+
+    result.classList.remove("hidden");
+    result.style.display = "block";
+
+    result.scrollIntoView({
+        behavior: "smooth",
+        block: "center"
+    });
+
+    appointmentForm.reset();
+});
